@@ -3,7 +3,6 @@ import json
 import math
 import random
 from functools import lru_cache
-from math import sqrt
 from operator import mul
 from pathlib import Path
 
@@ -62,36 +61,6 @@ def convolve(image, size, kernels=KERNELS):
         Identitätskernel wieder genau dieses Pixel.
     """
     # TODO A1 – hier deinen Code einsetzen.
-    padded_size = size + 2
-    #add padding to square image
-    image_new = []
-    for i in range(padded_size):
-        for j in range(padded_size):
-            if i == 0 or i == (padded_size - 1):
-                image_new.append(0)
-            elif j == 0 or j == (padded_size - 1):
-                image_new.append(0)
-            else:
-                index = (i - 1) * size + (j - 1)
-                image_new.append(image[index])
-
-    total = 0
-    result = []
-    feature_maps = []
-    #mutliply oringal size by padding
-    for kernel in kernels:
-        for i in range(size):
-            for j in range(size):
-                for k in range(3):
-                    for l in range(3):
-                        pixel_index = (i + k) * padded_size + (j + l)
-                        kernel_index = k * 3 + l
-                        total += image_new[pixel_index] * kernel[kernel_index]
-                result.append(abs(total))
-                total = 0
-        feature_maps.append(result)
-        result = []
-    return feature_maps
     raise NotImplementedError("A1 – convolve in models.py ergänzen.")
 
 
@@ -112,36 +81,6 @@ def pool_maps(channels, size, mode):
         und bei average [[2.5]].
     """
     # TODO A2 – hier deinen Code einsetzen.
-
-
-    pooled_channels = []
-    for channel in channels:
-
-        result = []
-        for i in range(0, size, 2):
-            for j in range(0, size, 2):
-                window = []
-                index = i * size + j
-                window.append(channel[index])
-                window.append(channel[index + 1])
-                window.append(channel[index + size])
-                window.append(channel[index + size + 1])
-
-                if mode == "max":
-                    biggest = window[0]
-                    for item in window:
-                        if item > biggest:
-                            biggest = item
-                    result.append(biggest)
-
-                if mode == "average":
-                    total = 0
-                    for item in window:
-                        total += item
-                    result.append(total / len(window))
-
-        pooled_channels.append(result)
-    return pooled_channels
     raise NotImplementedError("A2 – pool_maps in models.py ergänzen.")
 
 
@@ -159,11 +98,6 @@ def flatten_maps(channels):
         [[1, 2], [3, 4], [5, 6], [7, 8]] -> [1, 3, 5, 7, 2, 4, 6, 8].
     """
     # TODO A3 – hier deinen Code einsetzen.
-    result = []
-    for i in range(len(channels[0])):
-        for channel in channels:
-            result.append(channel[i])
-    return result
     raise NotImplementedError("A3 – flatten_maps in models.py ergänzen.")
 
 
@@ -195,9 +129,6 @@ def interpolate(latent, y, x, side=SIZE // POOL_FACTOR):
         Die Quellzentren liegen bei 1.5 + 4*k. Positionen am Rand begrenzen.
         Das GAN und die Diffusion verwenden diese Hilfsfunktion."""
     # TODO A5 – hier deinen Code einsetzen.
-
-    
-
     raise NotImplementedError("A5 – interpolate in models.py ergänzen.")
 
 
