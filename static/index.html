@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latent Lab — Von der Linie zum Bild</title>
+<link rel="stylesheet" href="style.css">
+<script src="cnn.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="wrap top-inner">
+  <a class="brand" href="#start">Latent Lab</a>
+  <nav aria-label="Ansichten"><a href="#start">Arbeitsfläche</a><a href="#cnn-title">CNN-Inspektor</a></nav>
+</div></header>
+<main class="wrap" id="start">
+  <section class="hero">
+    <h1>Skizze, CNN und GAN</h1>
+    <p>Zeichne oder importiere ein Bild, untersuche seine Merkmale und vergleiche die Entwürfe der Modelle.</p>
+  </section>
+  <div class="lab">
+    <section class="card sketch" aria-labelledby="sketch-title">
+      <header class="sketch-header">
+        <h2 id="sketch-title">Skizze</h2>
+        <div class="setting">
+          <label for="grid-size">Raster</label>
+          <select id="grid-size">
+            <option value="16">16 × 16</option><option value="24">24 × 24</option><option value="32" selected>32 × 32</option>
+            <option value="48">48 × 48</option><option value="64">64 × 64</option>
+          </select>
+        </div>
+      </header>
+      <div class="drawing">
+        <canvas id="sketch" width="384" height="384" aria-label="Zeichenfläche für Maus oder Touch"></canvas>
+      </div>
+      <div class="tools">
+        <label class="brush">Stift <input type="range" id="brush" min="5" max="40" value="22"></label>
+        <button id="undo" class="icon" aria-label="Letzten Strich rückgängig machen" title="Rückgängig">↶</button>
+        <button id="clear">Leeren</button>
+      </div>
+      <div class="import-controls">
+        <button id="choose-image" type="button">Bilddatei wählen</button>
+        <input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" hidden>
+        <details>
+          <summary>Bildlink</summary>
+          <form id="image-link-form" class="image-link">
+            <label for="image-url">Direkte Bildadresse</label>
+            <div><input id="image-url" type="url" placeholder="https://…" maxlength="2048" required>
+            <button type="submit">Laden</button></div>
+          </form>
+        </details>
+        <p id="image-status" role="status"></p>
+      </div>
+      <div class="examples"><span>Vorlagen</span><button data-example="smiley">Smiley</button><button data-example="cat">Katze</button><button data-example="planet">Saturn</button><button data-example="wave">Welle</button><button data-example="mountain">Berg</button></div>
+    </section>
+    <section class="card encoder" aria-labelledby="encoder-title">
+      <header><h2 id="encoder-title">CNN-Encoder</h2></header>
+      <div class="layers">
+        <div class="layer"><div class="pixel"><canvas id="input" width="32" height="32" role="img" aria-label="Skizze als Pixelraster"></canvas></div><div><h3>Pixelraster</h3><p id="input-shape">32 × 32 × 1</p></div></div>
+        <div class="layer"><div class="pixel purple"><canvas id="filter" width="32" height="32" role="img" aria-label="Gewählte Merkmalskarte"></canvas></div><div><h3>Faltung</h3><p id="filter-shape">32 × 32 × 4</p></div></div>
+        <div class="layer"><div class="pixel purple"><canvas id="pool" width="16" height="16" role="img" aria-label="Merkmalskarte nach Max-Pooling"></canvas></div><div><h3>Max-Pooling</h3><p id="pool-shape">16 × 16 × 4</p></div></div>
+        <div class="layer"><div class="pixel green"><canvas id="embedding" width="8" height="8" role="img" aria-label="Merkmalskarte nach Average-Pooling"></canvas></div><div><h3>Average-Pooling</h3><p id="embedding-shape">8 × 8 × 4</p></div></div>
+      </div>
+      <p class="channel">Merkmalskarte <strong id="active-channel"></strong></p>
+      <div class="latent"><div class="latent-title"><strong>Latenter Vektor</strong><span id="vector-count">256 Werte</span></div>
+        <canvas id="vector" width="64" height="4" role="img" aria-label="Alle 256 Werte des latenten Vektors"></canvas>
+      </div>
+      <div class="recognition">
+        <div class="recognition-heading"><h3>Was ist gezeichnet?</h3><output id="recognition-label" aria-live="polite">Warte auf eine Zeichnung</output></div>
+        <details id="recognition-details">
+          <summary>Klassen und Modellwerte</summary>
+          <p>Trainiert auf Smileys, Katzenköpfen, Saturn, Wellen und Bergen. Bei geringer Sicherheit erscheint «Unsicher».</p>
+          <ul id="recognition-scores"></ul>
+        </details>
+      </div>
+      <a class="detail-link" href="#cnn-title">Schichten im Detail ↓</a>
+    </section>
+    <section class="card decoder" aria-labelledby="decoder-title">
+      <header><h2 id="decoder-title">GAN-Dialog</h2></header>
+      <div class="modes" role="group" aria-label="Bildmodell">
+        <button data-mode="gan" aria-pressed="true">GAN-Training</button>
+        <button data-mode="diffusion" aria-pressed="false">Diffusion</button>
+      </div>
+      <div class="model-settings">
+        <div class="setting" id="rounds-setting">
+          <label for="rounds">Trainingsrunden</label>
+          <input type="number" id="rounds" min="1" max="16" value="8" required aria-describedby="rounds-range">
+          <span class="bounds" id="rounds-range">1–16</span>
+        </div>
+        <div class="setting" id="steps-setting" hidden>
+          <label for="steps">Entrauschungsschritte</label>
+          <input type="number" id="steps" min="1" max="50" value="10" required aria-describedby="steps-range">
+          <span class="bounds" id="steps-range">1–50</span>
+        </div>
+      </div>
+      <div class="result">
+        <canvas id="result" width="384" height="384" role="img" aria-label="Erzeugtes Bild der gewählten Runde oder des gewählten Schritts"></canvas>
+        <span class="canvas-label" id="phase">Vorschau</span>
+      </div>
+      <div class="dialogue" id="dialogue" aria-label="Dialog der Modelle">
+        <div class="message generator"><strong>Generator</strong><p id="generator-line">Ich mache den ersten Entwurf aus deinem Vektor und etwas Rauschen.</p></div>
+        <div class="message judge"><strong>Diskriminator</strong><p id="judge-line">Ich vergleiche Bildausschnitte mit deiner Originalskizze.</p>
+          <div class="scores" id="scores" hidden><span>Entwurf <b id="fake-score"></b></span><span>Original <b id="real-score"></b></span></div>
+        </div>
+      </div>
+      <div class="timeline">
+        <label for="step"><span id="timeline-title">Trainingsrunde</span> <output id="step-count">– / 8</output></label>
+        <input type="range" id="step" min="0" max="10" value="10" disabled>
+        <div><span id="timeline-start">Erster Entwurf</span><span id="timeline-end">Letzte Runde</span></div>
+      </div>
+      <div class="generate"><button id="generate" class="primary">Training starten <span aria-hidden="true">↗</span></button><button class="icon" id="play-rounds" aria-label="Runden abspielen" title="Runden abspielen" disabled>▶</button><button class="icon" id="download" aria-label="Bild als PNG speichern" title="PNG speichern" disabled>↓</button></div>
+      <p id="status" role="status"></p>
+    </section>
+  </div>
+  <section class="cnn-lab" aria-labelledby="cnn-title">
+    <header>
+      <h2 id="cnn-title">CNN-Inspektor</h2>
+      <div class="cnn-controls">
+        <label for="channel">Merkmalskarte</label><select id="channel"><option value="0">Strichstärke</option><option value="1" selected>Vertikale Kanten</option><option value="2">Horizontale Kanten</option><option value="3">Lokaler Kontrast</option></select>
+        <label for="operation">Operation</label>
+        <select id="operation">
+          <option value="0">Faltung · 3 × 3</option><option value="1">Max-Pooling · 2 × 2</option>
+          <option value="2">Average-Pooling · 2 × 2</option><option value="3">Flatten</option>
+        </select>
+        <button id="scan" class="scan-button">Alle Schritte abspielen</button>
+      </div>
+    </header>
+    <div class="cnn-progress" aria-label="Ablauf des Encoders">
+      <ol id="cnn-stages">
+        <li aria-current="step">Faltung</li><li>Max-Pooling</li><li>Average-Pooling</li><li>Flatten</li>
+      </ol>
+      <p id="cnn-playback-status" role="status"></p>
+    </div>
+    <div class="inspection">
+      <figure>
+        <figcaption><strong id="source-title">Eingabe</strong><span id="source-shape"></span></figcaption>
+        <canvas id="source-map" width="384" height="384" role="img" aria-label="Eingaberaster mit markiertem Fenster"></canvas>
+      </figure>
+      <div class="operation-detail">
+        <div>
+          <strong id="operation-title">Faltung</strong>
+          <p id="operation-hint"></p><p id="operation-purpose"></p>
+        </div>
+        <div id="matrices"></div>
+        <output id="calculation"></output>
+      </div>
+      <figure>
+        <figcaption><strong id="target-title">Faltung</strong><span id="target-shape"></span></figcaption>
+        <canvas id="target-map" width="384" height="384" role="img" aria-label="Zielraster. Eine Zelle kann auch über den Regler gewählt werden."></canvas>
+      </figure>
+    </div>
+    <div class="cnn-readout">
+      <label for="position">Zielposition <input type="range" id="position" min="0" max="1023" value="462"></label>
+      <span>Klicke auf eine Zelle im Zielraster oder nutze den Regler.</span>
+    </div>
+    <p class="credit">Inspiriert von <a href="https://okdalto.github.io/en/neural-network-visualization/">Neural Network von Seonghyeon Kim</a>.</p>
+  </section>
+  <footer><span>Python · Lokale Modelle</span><span>Bedingtes GAN und Diffusion</span></footer>
+</main>
+</body>
+</html>
