@@ -281,8 +281,7 @@ function renderEncoder() {
 function renderRecognition(prediction) {
   if (!prediction) return;
   const output = get("recognition-label");
-  const text = prediction.state === "exercise" ? "Aufgabe A7 ergänzen" :
-    prediction.label ?? (prediction.state === "empty" ? "Warte auf eine Zeichnung" : "Unsicher");
+  const text = prediction.label ?? (prediction.state === "empty" ? "Warte auf eine Zeichnung" : "Unsicher");
   if (output.textContent !== text) output.textContent = text;
   output.dataset.state = prediction.state;
   const list = get("recognition-scores");
@@ -301,10 +300,7 @@ function renderRecognition(prediction) {
 async function post(endpoint, data, signal) {
   const response = await fetch("/api/" + endpoint, {method: "POST", signal,
     headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
-  if (!response.ok) {
-    const problem = await response.json().catch(() => ({}));
-    throw new Error(problem.error ?? "Das Python-Modell konnte die Anfrage nicht verarbeiten.");
-  }
+  if (!response.ok) throw new Error("Das Python-Modell konnte die Anfrage nicht verarbeiten.");
   return response.json();
 }
 
@@ -536,3 +532,4 @@ get("download").addEventListener("click", () => {
 get("undo").disabled = true;
 showGridSize(gridSize());
 example("planet", false);
+generate();

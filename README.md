@@ -1,9 +1,3 @@
-# Aufgabenversion
-
-Die KI-Funktionen sind jetzt Übungen mit TODOs. Beginne mit **AUFGABEN.md**.
-Starte main.py in PyCharm. Offene Funktionen melden ihre Aufgabennummer.
-Die folgende Beschreibung dokumentiert das Ziel der fertigen Demo.
-
 # CVAI GAN Visualization · Latent Lab
 
 Starte `main.py` in PyCharm oder mit `python main.py`. Das Programm öffnet die Oberfläche im Browser und lauscht auf der lokalen Loopback-Adresse. Zum Ausführen reichen Python und seine Standardbibliothek.

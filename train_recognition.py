@@ -153,25 +153,47 @@ def dataset(count, seed):
 
 
 def train():
-    """Einen Klassifikationskopf trainieren und seine Gewichte speichern.
-    
-        Eingaben
-            dataset(count, seed) liefert features und Klassenindizes.
-            CLASSES gibt die sechs Klassen vor. WEIGHT_PATH ist der Zielpfad.
-    
-        Ausgabe
-            Speichere vier verschachtelte Listen als JSON:
-            [hidden_w, hidden_b, output_w, output_b].
-            hidden_w hat Form [40][256], hidden_b [40],
-            output_w [6][40], output_b [6].
-    
-        Verwende getrennte Trainings- und Validierungsdaten. Implementiere
-        Dense -> ReLU -> Dense -> Softmax mit Kreuzentropie und Gewichtsupdates.
-        Speichere den besten Zustand gemäss Validierung.
-        Wähle Anzahl Beispiele, Epochen und Lernrate selbst.
-        NumPy und Pillow werden für dieses Trainingsskript benötigt."""
-    # TODO A4 – hier deinen Code einsetzen.
-    raise NotImplementedError("A4 – train in train_recognition.py ergänzen.")
+    x, labels = dataset(950, 921)
+    validation, expected = dataset(140, 53751)
+    rng = np.random.default_rng(996)
+    width = 40
+    params = [rng.normal(0, np.sqrt(2/x.shape[1]), (x.shape[1], width)).astype(np.float32),
+              np.zeros(width, np.float32),
+              rng.normal(0, np.sqrt(2/width), (width, len(CLASSES))).astype(np.float32),
+              np.zeros(len(CLASSES), np.float32)]
+    first = [np.zeros_like(p) for p in params]
+    second = [np.zeros_like(p) for p in params]
+    step = 0
+    best, best_params = 0, None
+    for epoch in range(38):
+        for ids in np.array_split(rng.permutation(len(x)), 45):
+            step += 1
+            w, b, v, c = params
+            features = x[ids]
+            hidden = np.maximum(features @ w + b, 0)
+            logits = hidden @ v + c
+            probs = np.exp(logits - logits.max(axis=1, keepdims=True))
+            probs /= probs.sum(axis=1, keepdims=True)
+            probs[np.arange(len(ids)), labels[ids]] -= 1
+            error = probs / len(ids)
+            delta = (error @ v.T) * (hidden > 0)
+            gradients = [features.T @ delta + .0002*w, delta.sum(0),
+                         hidden.T @ error + .0002*v, error.sum(0)]
+            for p, m, q, g in zip(params, first, second, gradients):
+                m *= .9
+                m += .1*g
+                q *= .999
+                q += .001*g*g
+                p -= .002 * (m/(1-.9**step)) / (np.sqrt(q/(1-.999**step)) + 1e-8)
+        prediction = (np.maximum(validation @ params[0] + params[1], 0) @ params[2] + params[3]).argmax(axis=1)
+        accuracy = np.mean(prediction == expected)
+        if accuracy > best:
+            best = accuracy
+            best_params = [p.copy() for p in params]
+    print(f"Synthetic holdout accuracy: {best:.1%}")
+    w, b, v, c = best_params
+    WEIGHT_PATH.write_text(json.dumps([p.astype(float).round(6).tolist() for p in [w.T, b, v.T, c]],
+                                     separators=(",", ":")) + "\n")
 
 
 if __name__ == "__main__":

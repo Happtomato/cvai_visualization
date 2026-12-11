@@ -42,11 +42,8 @@ class LabHandler(SimpleHTTPRequestHandler):
                 result = {
                     "filters": filters, "pool": pooled, "latent": latent,
                     "kernels": KERNELS, "size": size,
+                    "recognition": CLASSIFIER.predict(pixels, latent, size),
                 }
-                try:
-                    result["recognition"] = CLASSIFIER.predict(pixels, latent, size)
-                except NotImplementedError:
-                    result["recognition"] = {"state": "exercise", "label": None, "scores": []}
             else:
                 seed = data["seed"]
                 if type(seed) is not int or not 0 <= seed < 2**32:
@@ -63,9 +60,6 @@ class LabHandler(SimpleHTTPRequestHandler):
                     if type(steps) is not int or not 1 <= steps <= MAX_STEPS:
                         raise ValueError("Ungültige Anzahl Diffusionsschritte.")
                     result = {"frames": generate(latent, seed, size, steps)}
-        except NotImplementedError as error:
-            self.send_payload(501, "application/json", json.dumps({"error": str(error)}).encode())
-            return
         except (ValueError, KeyError, TypeError, UnicodeError):
             self.send_error(400, "Invalid drawing or seed")
             return

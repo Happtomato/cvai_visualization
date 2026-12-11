@@ -3,7 +3,6 @@ import json
 import math
 import random
 from functools import lru_cache
-from math import sqrt
 from operator import mul
 from pathlib import Path
 
@@ -44,186 +43,74 @@ def patch_indices(size):
     )
 
 
-def convolve(image, size, kernels=KERNELS):
-    """A1 – Faltung mit Nullpadding und Betrag.
-
-    Eingaben
-        image: size*size normalisierte Zahlen zwischen 0 und 1, zeilenweise.
-        size: Breite und Höhe des Bildes.
-        kernels: vier 3×3-Kerne, jeder als Liste/Tupel mit neun Gewichten.
-
-    Ausgabe
-        Vier Listen mit jeweils size*size Zahlen. Jeder Kanal verwendet
-        einen Kernel. Behalte die Bildgrösse bei, verwende ausserhalb 0
-        und bilde den Betrag der gewichteten Summe.
-
-    Beispiel
-        Ein nur in der Mitte gesetztes Pixel mit Wert 1 ergibt unter dem
-        Identitätskernel wieder genau dieses Pixel.
-    """
-    # TODO A1 – hier deinen Code einsetzen.
-    padded_size = size + 2
-    #add padding to square image
-    image_new = []
-    for i in range(padded_size):
-        for j in range(padded_size):
-            if i == 0 or i == (padded_size - 1):
-                image_new.append(0)
-            elif j == 0 or j == (padded_size - 1):
-                image_new.append(0)
-            else:
-                index = (i - 1) * size + (j - 1)
-                image_new.append(image[index])
-
-    total = 0
-    result = []
-    feature_maps = []
-    #mutliply oringal size by padding
-    for kernel in kernels:
-        for i in range(size):
-            for j in range(size):
-                for k in range(3):
-                    for l in range(3):
-                        pixel_index = (i + k) * padded_size + (j + l)
-                        kernel_index = k * 3 + l
-                        total += image_new[pixel_index] * kernel[kernel_index]
-                result.append(abs(total))
-                total = 0
-        feature_maps.append(result)
-        result = []
-    return feature_maps
-    raise NotImplementedError("A1 – convolve in models.py ergänzen.")
-
-
-def pool_maps(channels, size, mode):
-    """A2 – Nicht überlappendes 2×2-Pooling.
-
-    Eingaben
-        channels: Liste von Kanälen mit jeweils size*size Zahlen.
-        size: gerade Seitenlänge eines Kanals.
-        mode: "max" oder "average".
-
-    Ausgabe
-        Gleich viele Kanäle mit jeweils (size//2)**2 Zahlen.
-        Die Fenster springen horizontal und vertikal um zwei Zellen.
-
-    Beispiel
-        Ein 2×2-Kanal [1, 2, 3, 4] ergibt bei max [[4]]
-        und bei average [[2.5]].
-    """
-    # TODO A2 – hier deinen Code einsetzen.
-
-
-    pooled_channels = []
-    for channel in channels:
-
-        result = []
-        for i in range(0, size, 2):
-            for j in range(0, size, 2):
-                window = []
-                index = i * size + j
-                window.append(channel[index])
-                window.append(channel[index + 1])
-                window.append(channel[index + size])
-                window.append(channel[index + size + 1])
-
-                if mode == "max":
-                    biggest = window[0]
-                    for item in window:
-                        if item > biggest:
-                            biggest = item
-                    result.append(biggest)
-
-                if mode == "average":
-                    total = 0
-                    for item in window:
-                        total += item
-                    result.append(total / len(window))
-
-        pooled_channels.append(result)
-    return pooled_channels
-    raise NotImplementedError("A2 – pool_maps in models.py ergänzen.")
-
-
-def flatten_maps(channels):
-    """A3 – Die Kanäle zellenweise in einen Vektor schreiben.
-
-    Eingabe
-        channels: vier gleich grosse, flache Merkmalskarten.
-
-    Ausgabe
-        Eine Liste in der Reihenfolge Zelle0-Kanal0, Zelle0-Kanal1, ...,
-        Zelle1-Kanal0, ... . Die Reihenfolge ist Teil der Schnittstelle.
-
-    Beispiel
-        [[1, 2], [3, 4], [5, 6], [7, 8]] -> [1, 3, 5, 7, 2, 4, 6, 8].
-    """
-    # TODO A3 – hier deinen Code einsetzen.
-    result = []
-    for i in range(len(channels[0])):
-        for channel in channels:
-            result.append(channel[i])
-    return result
-    raise NotImplementedError("A3 – flatten_maps in models.py ergänzen.")
-
-
 def encode(pixels, size=SIZE):
-    """Verbindet deine Aufgaben A1 bis A3 mit der Oberfläche.
+    """Return same-size filter maps, half-size maps, and the flattened embedding."""
+    image = [p / 255 for p in pixels]
 
-    pixels enthält size*size Graustufenwerte von 0 bis 255.
-    Rückgabe: filters, pooled, latent.
-    """
-    image = [pixel / 255 for pixel in pixels]
-    filters = convolve(image, size)
-    pooled = pool_maps(filters, size, "max")
-    embedding = pool_maps(pooled, size // 2, "average")
-    latent = flatten_maps(embedding)
+    def sample(y, x):
+        return image[y * size + x] if 0 <= x < size and 0 <= y < size else 0
+
+    filters = [[abs(sum(sample(y + dy, x + dx) * weight for dy, dx, weight in taps))
+                for y in range(size) for x in range(size)] for taps in TAPS]
+
+    def pool(channels, size, reduce):
+        return [[reduce(values[i], values[i+1], values[i+size], values[i+size+1])
+                 for y in range(0, size, 2) for x in range(0, size, 2)
+                 for i in (y*size+x,)] for values in channels]
+
+    pooled = pool(filters, size, max)
+    embedding = pool(pooled, size // 2, lambda a, b, c, d: (a+b+c+d)*.25)
+    latent = [value for point in zip(*embedding) for value in point]
     return filters, pooled, latent
 
 
 def interpolate(latent, y, x, side=SIZE // POOL_FACTOR):
-    """Vier Merkmalswerte an einer Zwischenposition bilinear interpolieren.
-    
-        Eingaben
-            latent: flache Liste mit side*side*4 Zahlen, Kanalreihenfolge pro Zelle.
-            y, x: Position im ursprünglichen Pixelraster, darf ausserhalb liegen.
-            side: Seitenlänge einer Merkmalskarte nach zweimaligem Pooling.
-    
-        Ausgabe
-            Liste mit vier interpolierten Kanalwerten.
-    
-        Die Quellzentren liegen bei 1.5 + 4*k. Positionen am Rand begrenzen.
-        Das GAN und die Diffusion verwenden diese Hilfsfunktion."""
-    # TODO A5 – hier deinen Code einsetzen.
-
-    
-
-    raise NotImplementedError("A5 – interpolate in models.py ergänzen.")
+    center = (POOL_FACTOR - 1) / 2
+    row = max(0, min(side-1, (y-center)/POOL_FACTOR))
+    col = max(0, min(side-1, (x-center)/POOL_FACTOR))
+    y0, x0 = int(row), int(col)
+    y1, x1 = min(y0+1, side-1), min(x0+1, side-1)
+    u, v = row-y0, col-x0
+    return [
+        (latent[(y0*side+x0)*CHANNELS+c]*(1-v) + latent[(y0*side+x1)*CHANNELS+c]*v)*(1-u)
+        + (latent[(y1*side+x0)*CHANNELS+c]*(1-v) + latent[(y1*side+x1)*CHANNELS+c]*v)*u
+        for c in range(CHANNELS)
+    ]
 
 
 def generate(latent, seed, size=SIZE, steps=STEPS):
-    """Bedingte Diffusion über steps Entrauschungsschritte implementieren.
-    
-        Eingaben
-            latent: Vektor mit (size/4)*(size/4)*4 Zahlen.
-            seed: ganzzahliger Zufallsseed für reproduzierbare Ergebnisse.
-            size: Bildbreite und -höhe.
-            steps: Anzahl Entrauschungsschritte, 1 bis MAX_STEPS.
-    
-        Ausgabe
-            Liste mit steps+1 Bildern. Jedes Bild ist eine Liste mit size*size
-            Zahlen. Das erste Bild enthält Gaussrauschen. Fertige Pixel liegen
-            zwischen -1 und 1. DDIM-Zwischenbilder dürfen diesen Bereich verlassen.
-    
-        Vorgegebene Bausteine
-            patch_indices(size), interpolate, FIRST, SECOND, WEIGHTS und OFFSETS.
-            Der Denoiser erhält 9 verrauschte Pixel, 36 Merkmalswerte und t.
-            Seine Schichten haben 46 -> 56 -> 32 -> 1 Einheiten, mit ReLU
-            nach den ersten zwei Schichten. Die Ausgabe schätzt das saubere Pixel.
-            WEIGHTS enthält jeweils Gewichte und Bias in dieser Reihenfolge.
-    
-        Verwende einen lokalen random.Random(seed). Sammle jedes Zwischenbild.
-        Beim DDIM-Zeitplan gilt alpha=cos(t*pi/2), sigma=sin(t*pi/2).
-        Berechne aus der Schätzung das Rauschen und daraus den nächsten Zustand."""
-    # TODO A10 – hier deinen Code einsetzen.
-    raise NotImplementedError("A10 – generate in models.py ergänzen.")
+    """Sample a clean ink image with deterministic DDIM updates from Gaussian noise."""
+    patches = patch_indices(size)
+    side = size // POOL_FACTOR
+    rng = random.Random(seed)
+    image = [rng.gauss(0, 1) for _ in range(size*size)]
+    frames = [[round(value, 4) for value in image]]
+    # The condition is constant over time, so its first-layer projection is computed once.
+    conditioning = []
+    for y in range(size):
+        for x in range(size):
+            cue = [value for dy in OFFSETS for dx in OFFSETS
+                   for value in interpolate(latent, y+dy, x+dx, side)]
+            conditioning.append([b + sum(map(mul, w[9:45], cue))
+                                 for w, b in zip(FIRST, WEIGHTS[1])])
+    first_patch = [row[:9] for row in FIRST]
+
+    for step in range(steps, 0, -1):
+        t = step / steps
+        angle = t * math.pi / 2
+        next_angle = (step-1) / steps * math.pi / 2
+        alpha, sigma = math.cos(angle), math.sin(angle)
+        next_alpha, next_sigma = math.cos(next_angle), math.sin(next_angle)
+        time_bias = [w[-1]*t for w in FIRST]
+        updated = []
+        for pixel, (indices, cues) in enumerate(zip(patches, conditioning)):
+            patch = [image[i] for i in indices]
+            h1 = [max(0, sum(map(mul, w, patch)) + c + bias)
+                  for w, c, bias in zip(first_patch, cues, time_bias)]
+            h2 = [max(0, sum(map(mul, w, h1)) + bias) for w, bias in zip(SECOND, WEIGHTS[3])]
+            clean = max(-1, min(1, sum(map(mul, WEIGHTS[4], h2)) + WEIGHTS[5][0]))
+            noise = (image[pixel] - alpha*clean) / sigma
+            updated.append(next_alpha*clean + next_sigma*noise)
+        image = updated
+        frames.append([round(value, 4) for value in image])
+    return frames
